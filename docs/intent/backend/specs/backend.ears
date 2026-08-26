@@ -1,0 +1,25 @@
+# Backend EARS Specifications
+
+## Binary Operations
+- @spec CALC-BE-001: When an addition request is received with operands A and B, the system shall compute A + B, normalize floating-point precision, and return HTTP 200 with the result.
+- @spec CALC-BE-002: When a subtraction request is received with operands A and B, the system shall compute A - B, normalize precision, and return HTTP 200 with the result.
+- @spec CALC-BE-003: When a multiplication request is received with operands A and B, the system shall compute A * B, normalize precision, and return HTTP 200 with the result.
+- @spec CALC-BE-004: When a division request is received with non-zero operand B, the system shall compute A / B, normalize precision, and return HTTP 200 with the result.
+- @spec CALC-BE-005: When an exponentiation request is received with base A and exponent B, the system shall compute math.Pow(A, B), normalize precision, and return HTTP 200 with the result.
+
+## Unary & Percentage Operations
+- @spec CALC-BE-006: When a square root request is received with operand A >= 0, the system shall compute math.Sqrt(A), normalize precision, and return HTTP 200 with the result.
+- @spec CALC-BE-007: When a percentage request is received with operand A and optional baseline B, the system shall compute (A * B) / 100 if B is provided, or A / 100 if B is omitted, and return HTTP 200.
+
+## Validation & Edge Cases
+- @spec CALC-BE-008: When a division request is received with operand B == 0, the system shall reject the request and return HTTP 400 with error code "DIV_BY_ZERO".
+- @spec CALC-BE-009: When a square root request is received with operand A < 0, the system shall reject the request and return HTTP 400 with error code "NEGATIVE_SQRT".
+- @spec CALC-BE-010: When a calculation results in NaN or infinite overflow, the system shall return HTTP 422 with error code "OVERFLOW_ERROR".
+- @spec CALC-BE-011: When an unsupported operation name is requested, the system shall return HTTP 400 with error code "UNSUPPORTED_OPERATION".
+- @spec CALC-BE-012: When a malformed JSON payload is submitted, the system shall return HTTP 400 with error code "MALFORMED_JSON".
+
+## API & Middleware
+- @spec CALC-BE-013: When a request is received on POST /api/v1/calculate, the system shall dispatch the operation to the calculator domain engine and return a standardized JSON CalculationResponse.
+- @spec CALC-BE-014: When a request is received on POST /api/v1/operations/{op}, the system shall route to the corresponding arithmetic operation handler.
+- @spec CALC-BE-015: When a GET request is received on /api/v1/health, the system shall return HTTP 200 with service health and uptime.
+- @spec CALC-BE-016: When an HTTP OPTIONS preflight request is received, the CORS middleware shall return 204 No Content with appropriate Access-Control headers.
