@@ -14,9 +14,10 @@ A production-grade, full-stack calculator application featuring a **Go 1.22+ RES
 - **Zero External Backend Dependencies**: Pure Go standard library (`net/http`, `math`, `strconv`, `encoding/json`).
 - **Modern Responsive UI**: Dark-slate glassmorphic pocket calculator with live operator feedback, dual display, and mobile responsiveness.
 - **Calculation History**: Persistent history drawer saved to `localStorage` with one-click result recall and history purge.
-- **Physical Keyboard Support**: Direct numpad and standard keyboard listeners (`0-9`, `+`, `-`, `*`, `/`, `^`, `Enter`, `=`, `Escape`, `Backspace`).
+- **Physical Keyboard Support**: Direct numpad and standard keyboard listeners — digits `0-9`, operators `+`, `-`, `*` / `x`, `/`, `^`, `%`, `Enter` / `=`, `Escape`, `Backspace`.
+- **Security Hardened**: 1 MB request body limit, `ReadHeaderTimeout` Slowloris guard, sanitized error responses, CRLF-sanitized logs, and Nginx security headers.
 - **Docker Ready**: Multi-stage Dockerfiles and `docker-compose.yml` for unified local deployment behind Nginx.
-- **High Test Coverage**: Table-driven unit tests in Go and Vitest / Testing Library suites in React.
+- **High Test Coverage**: 49 passing Vitest / Testing Library tests across 7 suites; Go backend at 97%+ statement coverage on domain and handler packages.
 
 ---
 
@@ -197,6 +198,49 @@ curl -X POST http://localhost:8080/api/v1/calculate \
 }
 ```
 
+#### Numeric Overflow
+```bash
+curl -X POST http://localhost:8080/api/v1/calculate \
+  -H "Content-Type: application/json" \
+  -d '{"operation":"multiply", "a": 1e308, "b": 2}'
+```
+**Response (422 Unprocessable Entity)**:
+```json
+{
+  "error": "calculation produced an invalid result",
+  "code": "OVERFLOW_ERROR",
+  "details": "result is Inf or NaN"
+}
+```
+
+#### Missing Binary Operand
+```bash
+curl -X POST http://localhost:8080/api/v1/operations/add \
+  -H "Content-Type: application/json" \
+  -d '{"a": 5}'
+```
+**Response (400 Bad Request)**:
+```json
+{
+  "error": "missing required operand",
+  "code": "MISSING_OPERAND",
+  "details": "operand b is required for binary operations"
+}
+```
+
+#### Invalid Content-Type
+```bash
+curl -X POST http://localhost:8080/api/v1/calculate \
+  -d '{"operation":"add","a":1,"b":2}'
+```
+**Response (400 Bad Request)**:
+```json
+{
+  "error": "Content-Type must be application/json",
+  "code": "INVALID_CONTENT_TYPE"
+}
+```
+
 ### 4. Semantic Operation Sub-routes (`POST /api/v1/operations/{op}`)
 Supported operations: `add`, `subtract`, `multiply`, `divide`, `power`, `sqrt`, `percentage`.
 ```bash
@@ -234,6 +278,16 @@ npm run test:coverage
    Rather than introducing heavyweight decimal libraries, `NormalizePrecision` eliminates floating-point representation noise ($10^{-12}$ epsilon rounding and precision-trimmed strings) while keeping computation fast and pure.
 4. **Decoupled Frontend State Hook**:
    All state transitions, decimal rules, sign inversions, and keyboard events are encapsulated inside `useCalculator.ts`, allowing pure UI rendering in `Keypad.tsx` and `Display.tsx` and clean headless testing.
+5. **`useReducer` over `useState`**:
+   The calculator hook uses `useReducer` with a stable `stateRef` to guarantee keyboard event handlers always operate on the current state — avoiding stale-closure bugs that arise from capturing primitive state in `addEventListener` callbacks.
+6. **Security by Default**:
+   Body reads are capped at 1 MB (`http.MaxBytesReader`), header reads time out after 5 seconds, error detail strings are sanitized before logging to prevent CRLF injection, and all success/error JSON is authored rather than reflected verbatim from user input.
+
+### Environment Variables
+
+| Variable | Default | Description |
+|:---------|:-------:|:------------|
+| `PORT`   | `8080`  | TCP port the Go server listens on |
 
 ---
 
@@ -244,12 +298,21 @@ This project includes structured intent specifications and a prompt engineering 
 - **High-Level Design**: [`docs/high-level-design.md`](docs/high-level-design.md)
 - **Backend LLD & Specs**: [`docs/intent/backend/backend-design.md`](docs/intent/backend/backend-design.md) & [`docs/intent/backend/specs/backend.ears`](docs/intent/backend/specs/backend.ears)
 - **Frontend LLD & Specs**: [`docs/intent/frontend/frontend-design.md`](docs/intent/frontend/frontend-design.md) & [`docs/intent/frontend/specs/frontend.ears`](docs/intent/frontend/specs/frontend.ears)
+- **Gap Analysis**: [`docs/gap-analysis.md`](docs/gap-analysis.md) — 70-finding audit and remediation record
 - **Prompt-Driven Engineering Guide**: [`docs/prompts/PROMPT_GUIDE.md`](docs/prompts/PROMPT_GUIDE.md)
-  - [`01_backend_domain_prompt.md`](docs/prompts/01_backend_domain_prompt.md)
-  - [`02_backend_api_handler_prompt.md`](docs/prompts/02_backend_api_handler_prompt.md)
-  - [`03_frontend_state_machine_prompt.md`](docs/prompts/03_frontend_state_machine_prompt.md)
-  - [`04_frontend_ui_prompt.md`](docs/prompts/04_frontend_ui_prompt.md)
-  - [`05_test_generation_prompt.md`](docs/prompts/05_test_generation_prompt.md)
+
+  | # | File | Purpose |
+  |:-:|:-----|:--------|
+  | 00 | [`00_project_scaffolding_prompt.md`](docs/prompts/00_project_scaffolding_prompt.md) | Monorepo scaffolding |
+  | 01 | [`01_backend_domain_prompt.md`](docs/prompts/01_backend_domain_prompt.md) | Domain math engine |
+  | 02 | [`02_backend_api_handler_prompt.md`](docs/prompts/02_backend_api_handler_prompt.md) | HTTP handler & routing |
+  | 02b | [`02b_api_client_prompt.md`](docs/prompts/02b_api_client_prompt.md) | TypeScript API client |
+  | 03 | [`03_frontend_state_machine_prompt.md`](docs/prompts/03_frontend_state_machine_prompt.md) | `useReducer` state machine |
+  | 04 | [`04_frontend_ui_prompt.md`](docs/prompts/04_frontend_ui_prompt.md) | Component UI & accessibility |
+  | 05 | [`05_test_generation_prompt.md`](docs/prompts/05_test_generation_prompt.md) | Test generation (Go + Vitest) |
+  | 06 | [`06_audit_remediation_prompt.md`](docs/prompts/06_audit_remediation_prompt.md) | 8-dimension audit methodology |
+
+
 
 ---
 
@@ -263,6 +326,7 @@ seezle/
 ├── AGENTS.md
 ├── docs/
 │   ├── high-level-design.md
+│   ├── gap-analysis.md
 │   ├── intent/
 │   │   ├── backend/
 │   │   │   ├── backend-design.md
@@ -272,13 +336,17 @@ seezle/
 │   │       └── specs/frontend.ears
 │   └── prompts/
 │       ├── PROMPT_GUIDE.md
+│       ├── 00_project_scaffolding_prompt.md
 │       ├── 01_backend_domain_prompt.md
 │       ├── 02_backend_api_handler_prompt.md
+│       ├── 02b_api_client_prompt.md
 │       ├── 03_frontend_state_machine_prompt.md
 │       ├── 04_frontend_ui_prompt.md
-│       └── 05_test_generation_prompt.md
+│       ├── 05_test_generation_prompt.md
+│       └── 06_audit_remediation_prompt.md
 ├── backend/
 │   ├── Dockerfile
+│   ├── .dockerignore
 │   ├── go.mod
 │   ├── cmd/server/main.go
 │   └── internal/
@@ -294,6 +362,7 @@ seezle/
 │           └── middleware_test.go
 └── frontend/
     ├── Dockerfile
+    ├── .dockerignore
     ├── nginx.conf
     ├── package.json
     ├── tsconfig.json
@@ -303,6 +372,7 @@ seezle/
         ├── types/calculator.ts
         ├── services/api.ts
         ├── hooks/useCalculator.ts
+        ├── setupTests.ts
         ├── components/
         │   ├── Calculator.tsx
         │   ├── Display.tsx
@@ -312,5 +382,10 @@ seezle/
         └── __tests__/
             ├── api.test.ts
             ├── useCalculator.test.ts
-            └── Calculator.test.tsx
+            ├── Calculator.test.tsx
+            ├── Display.test.tsx
+            ├── Keypad.test.tsx
+            ├── HistoryDrawer.test.tsx
+            └── ErrorBanner.test.tsx
 ```
+
