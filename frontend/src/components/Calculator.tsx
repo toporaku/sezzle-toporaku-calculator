@@ -28,18 +28,34 @@ export const Calculator: React.FC = () => {
   const [isBackendHealthy, setIsBackendHealthy] = useState<boolean | null>(null);
 
   // Poll backend health status
+  // @spec CALC-FE-021
   useEffect(() => {
     let mounted = true;
+    let timeoutId: ReturnType<typeof setTimeout>;
+
     const verifyHealth = async () => {
-      const healthy = await checkHealth();
-      if (mounted) setIsBackendHealthy(healthy);
+      if (document.visibilityState === 'visible') {
+        const healthy = await checkHealth();
+        if (mounted) setIsBackendHealthy(healthy);
+      }
+      timeoutId = setTimeout(verifyHealth, 15000);
     };
 
     verifyHealth();
-    const interval = setInterval(verifyHealth, 15000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        clearTimeout(timeoutId);
+        verifyHealth();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
     return () => {
       mounted = false;
-      clearInterval(interval);
+      clearTimeout(timeoutId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, []);
 

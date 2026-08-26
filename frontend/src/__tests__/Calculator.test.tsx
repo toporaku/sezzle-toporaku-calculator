@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { Calculator } from '../components/Calculator';
+import { checkHealth } from '../services/api';
 
 vi.mock('../services/api', () => ({
   calculate: vi.fn(),
@@ -61,6 +62,7 @@ describe('Calculator Component', () => {
     expect(screen.getByTestId('main-display')).toHaveTextContent('0');
   });
 
+  // @spec CALC-FE-014
   it('opens history drawer when history button is clicked', async () => {
     await act(async () => {
       render(<Calculator />);
@@ -74,6 +76,40 @@ describe('Calculator Component', () => {
     expect(screen.getByRole('dialog', { name: /calculation history/i })).toBeInTheDocument();
   });
 
+  // @spec CALC-FE-015
+  it('recalls history item and updates display when clicked', async () => {
+    const mockHistory = [
+      {
+        id: 'hist-1',
+        expression: '12 + 8 = 20',
+        result: 20,
+        timestamp: '10:00 AM',
+      },
+    ];
+    localStorage.setItem('seezle_calculator_history_v1', JSON.stringify(mockHistory));
+
+    await act(async () => {
+      render(<Calculator />);
+    });
+
+    // Open history drawer
+    const historyBtn = screen.getByRole('button', { name: /toggle history/i });
+    await act(async () => {
+      fireEvent.click(historyBtn);
+    });
+
+    // Click recall button for the history item
+    const recallBtn = screen.getByRole('button', { name: /recall calculation 12 \+ 8 = 20/i });
+    await act(async () => {
+      fireEvent.click(recallBtn);
+    });
+
+    // Display should be updated with recalled result and expression
+    expect(screen.getByTestId('main-display')).toHaveTextContent('20');
+    expect(screen.getByText('12 + 8 = 20')).toBeInTheDocument();
+  });
+
+  // @spec CALC-FE-018
   it('responds to physical keyboard input', async () => {
     await act(async () => {
       render(<Calculator />);
@@ -85,6 +121,33 @@ describe('Calculator Component', () => {
     });
 
     expect(screen.getByTestId('main-display')).toHaveTextContent('42');
+  });
+
+  // @spec CALC-FE-021
+  it('displays Connecting... state before health check resolves', async () => {
+    let resolveHealth!: (val: boolean) => void;
+    vi.mocked(checkHealth).mockImplementationOnce(
+      () => new Promise((resolve) => { resolveHealth = resolve; })
+    );
+
+    render(<Calculator />);
+    expect(screen.getByText('Connecting...')).toBeInTheDocument();
+
+    await act(async () => {
+      resolveHealth(true);
+    });
+    expect(screen.getByText('API Connected')).toBeInTheDocument();
+  });
+
+  // @spec CALC-FE-021
+  it('displays API Offline badge when backend health check fails', async () => {
+    vi.mocked(checkHealth).mockResolvedValueOnce(false);
+
+    await act(async () => {
+      render(<Calculator />);
+    });
+
+    expect(screen.getByText('API Offline')).toBeInTheDocument();
   });
 });
 

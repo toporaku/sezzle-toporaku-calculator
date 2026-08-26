@@ -29,6 +29,7 @@ describe('API Client Service', () => {
     expect(result).toEqual(mockResponse);
   });
 
+  // @spec CALC-FE-012
   it('throws ApiError on HTTP error status with JSON body', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: false,
@@ -40,9 +41,16 @@ describe('API Client Service', () => {
       }),
     }));
 
-    await expect(calculate({ operation: 'divide', a: 10, b: 0 })).rejects.toThrow(
-      'division by zero is undefined'
-    );
+    try {
+      await calculate({ operation: 'divide', a: 10, b: 0 });
+      expect.unreachable('Should have thrown ApiError');
+    } catch (err: unknown) {
+      expect(err).toBeInstanceOf(ApiError);
+      const apiErr = err as ApiError;
+      expect(apiErr.message).toBe('division by zero is undefined');
+      expect(apiErr.code).toBe('DIV_BY_ZERO');
+      expect(apiErr.details).toBe('b cannot be 0');
+    }
   });
 
   it('throws ApiError on HTTP error status without JSON body', async () => {
@@ -63,9 +71,15 @@ describe('API Client Service', () => {
   it('throws ApiError with NETWORK_ERROR on fetch failure', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Failed to fetch')));
 
-    await expect(calculate({ operation: 'add', a: 1, b: 2 })).rejects.toThrow(
-      'Failed to fetch'
-    );
+    try {
+      await calculate({ operation: 'add', a: 1, b: 2 });
+      expect.unreachable('Should have thrown ApiError');
+    } catch (err: unknown) {
+      expect(err).toBeInstanceOf(ApiError);
+      const apiErr = err as ApiError;
+      expect(apiErr.code).toBe('NETWORK_ERROR');
+      expect(apiErr.message).toBe('Failed to fetch');
+    }
   });
 
   it('checkHealth returns true when response is ok', async () => {
@@ -74,7 +88,13 @@ describe('API Client Service', () => {
     expect(healthy).toBe(true);
   });
 
-  it('checkHealth returns false on error', async () => {
+  it('checkHealth returns false on HTTP error status', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500 }));
+    const healthy = await checkHealth();
+    expect(healthy).toBe(false);
+  });
+
+  it('checkHealth returns false on network exception', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Network down')));
     const healthy = await checkHealth();
     expect(healthy).toBe(false);

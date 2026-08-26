@@ -30,11 +30,12 @@ func main() {
 	wrappedHandler := middleware.Logger(middleware.CORS(mux))
 
 	server := &http.Server{
-		Addr:         ":" + port,
-		Handler:      wrappedHandler,
-		ReadTimeout:  10 * time.Second,
-		WriteTimeout: 10 * time.Second,
-		IdleTimeout:  60 * time.Second,
+		Addr:              ":" + port,
+		Handler:           wrappedHandler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
 	// Channel to listen for OS interrupt signals

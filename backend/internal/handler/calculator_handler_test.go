@@ -139,7 +139,7 @@ func TestCalculatorHandler_Success(t *testing.T) {
 	})
 }
 
-// @spec CALC-BE-008, CALC-BE-009, CALC-BE-011, CALC-BE-012
+// @spec CALC-BE-008, CALC-BE-009, CALC-BE-011, CALC-BE-012, CALC-BE-017, CALC-BE-018
 func TestCalculatorHandler_Errors(t *testing.T) {
 	server := setupTestServer()
 
@@ -250,9 +250,145 @@ func TestCalculatorHandler_Errors(t *testing.T) {
 		}
 	})
 
-	t.Run("malformed json returns 400 with MALFORMED_JSON", func(t *testing.T) {
+	t.Run("malformed json returns 400 with MALFORMED_JSON and sanitized details", func(t *testing.T) {
 		body := `{"operation":"add", a: invalid}`
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/calculate", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+
+		server.ServeHTTP(w, req)
+
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("expected status 400, got %d", w.Code)
+		}
+
+		var errResp ErrorResponse
+		if err := json.NewDecoder(w.Body).Decode(&errResp); err != nil {
+			t.Fatalf("failed to decode error JSON: %v", err)
+		}
+
+		if errResp.Code != "MALFORMED_JSON" {
+			t.Errorf("expected code MALFORMED_JSON, got %s", errResp.Code)
+		}
+		if errResp.Details != "request body contains invalid JSON" {
+			t.Errorf("expected sanitized details 'request body contains invalid JSON', got %q", errResp.Details)
+		}
+	})
+
+	t.Run("invalid content type on subroute returns 400", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/operations/add", bytes.NewBufferString("hello"))
+		req.Header.Set("Content-Type", "text/plain")
+		w := httptest.NewRecorder()
+
+		server.ServeHTTP(w, req)
+
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("expected status 400, got %d", w.Code)
+		}
+
+		var errResp ErrorResponse
+		if err := json.NewDecoder(w.Body).Decode(&errResp); err != nil {
+			t.Fatalf("failed to decode error JSON: %v", err)
+		}
+		if errResp.Code != "INVALID_CONTENT_TYPE" {
+			t.Errorf("expected code INVALID_CONTENT_TYPE, got %s", errResp.Code)
+		}
+	})
+
+	t.Run("calculation overflow returns 422 with OVERFLOW_ERROR", func(t *testing.T) {
+		body := `{"operation":"power","a":1e200,"b":10}`
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/calculate", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+
+		server.ServeHTTP(w, req)
+
+		if w.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("expected status 422, got %d: %s", w.Code, w.Body.String())
+		}
+
+		var errResp ErrorResponse
+		if err := json.NewDecoder(w.Body).Decode(&errResp); err != nil {
+			t.Fatalf("failed to decode error JSON: %v", err)
+		}
+
+		if errResp.Code != "OVERFLOW_ERROR" {
+			t.Errorf("expected code OVERFLOW_ERROR, got %s", errResp.Code)
+		}
+	})
+
+	t.Run("missing operand B on subroute returns 400 with MISSING_OPERAND", func(t *testing.T) {
+		body := `{"a":10}`
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/operations/divide", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+
+		server.ServeHTTP(w, req)
+
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("expected status 400, got %d", w.Code)
+		}
+
+		var errResp ErrorResponse
+		if err := json.NewDecoder(w.Body).Decode(&errResp); err != nil {
+			t.Fatalf("failed to decode error JSON: %v", err)
+		}
+
+		if errResp.Code != "MISSING_OPERAND" {
+			t.Errorf("expected MISSING_OPERAND, got %s", errResp.Code)
+		}
+	})
+
+	t.Run("negative square root on subroute returns 400 with NEGATIVE_SQRT", func(t *testing.T) {
+		body := `{"a":-25}`
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/operations/sqrt", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+
+		server.ServeHTTP(w, req)
+
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("expected status 400, got %d", w.Code)
+		}
+
+		var errResp ErrorResponse
+		if err := json.NewDecoder(w.Body).Decode(&errResp); err != nil {
+			t.Fatalf("failed to decode error JSON: %v", err)
+		}
+
+		if errResp.Code != "NEGATIVE_SQRT" {
+			t.Errorf("expected NEGATIVE_SQRT, got %s", errResp.Code)
+		}
+	})
+
+	t.Run("division by zero on subroute returns 400 with DIV_BY_ZERO", func(t *testing.T) {
+		body := `{"a":100,"b":0}`
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/operations/divide", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+
+		server.ServeHTTP(w, req)
+
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("expected status 400, got %d", w.Code)
+		}
+
+		var errResp ErrorResponse
+		if err := json.NewDecoder(w.Body).Decode(&errResp); err != nil {
+			t.Fatalf("failed to decode error JSON: %v", err)
+		}
+
+		if errResp.Code != "DIV_BY_ZERO" {
+			t.Errorf("expected DIV_BY_ZERO, got %s", errResp.Code)
+		}
+	})
+
+	t.Run("request body exceeding 1MB returns 400", func(t *testing.T) {
+		oversized := make([]byte, (1<<20)+1024)
+		for i := range oversized {
+			oversized[i] = ' '
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/calculate", bytes.NewReader(oversized))
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 

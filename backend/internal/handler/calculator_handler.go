@@ -59,18 +59,34 @@ func writeJSONError(w http.ResponseWriter, status int, code, message, details st
 	})
 }
 
-// HandleCalculate handles unified polymorphic calculation requests.
-// @spec CALC-BE-013
-func (h *CalculatorHandler) HandleCalculate(w http.ResponseWriter, r *http.Request) {
-	if r.Header.Get("Content-Type") != "" && !strings.Contains(r.Header.Get("Content-Type"), "application/json") {
-		writeJSONError(w, http.StatusBadRequest, "INVALID_CONTENT_TYPE", "Content-Type must be application/json", "")
+// validateContentType ensures that when Content-Type is provided, it is application/json.
+// @spec CALC-BE-018
+func validateContentType(r *http.Request) bool {
+	ct := r.Header.Get("Content-Type")
+	if ct == "" {
+		return true
+	}
+	return strings.Contains(strings.ToLower(ct), "application/json")
+}
+
+func (h *CalculatorHandler) processCalculationRequest(w http.ResponseWriter, r *http.Request, opOverride *domain.Operation) {
+	// Enforce 1MB request body limit to prevent memory exhaustion
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+
+	if !validateContentType(r) {
+		writeJSONError(w, http.StatusBadRequest, "INVALID_CONTENT_TYPE", "Content-Type must be application/json", "unsupported media type")
 		return
 	}
 
 	var req domain.CalculationRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "MALFORMED_JSON", "invalid JSON request body", err.Error())
+		// @spec CALC-BE-012
+		writeJSONError(w, http.StatusBadRequest, "MALFORMED_JSON", "invalid JSON request body", "request body contains invalid JSON")
 		return
+	}
+
+	if opOverride != nil {
+		req.Operation = *opOverride
 	}
 
 	result, err := h.calc.Calculate(req)
@@ -82,6 +98,12 @@ func (h *CalculatorHandler) HandleCalculate(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, result)
 }
 
+// HandleCalculate handles unified polymorphic calculation requests.
+// @spec CALC-BE-013
+func (h *CalculatorHandler) HandleCalculate(w http.ResponseWriter, r *http.Request) {
+	h.processCalculationRequest(w, r, nil)
+}
+
 // HandleOperation handles semantic REST sub-routes (/api/v1/operations/{op}).
 // @spec CALC-BE-014
 func (h *CalculatorHandler) HandleOperation(w http.ResponseWriter, r *http.Request) {
@@ -90,22 +112,8 @@ func (h *CalculatorHandler) HandleOperation(w http.ResponseWriter, r *http.Reque
 		writeJSONError(w, http.StatusBadRequest, "MISSING_OPERATION", "operation path parameter is required", "")
 		return
 	}
-
-	var req domain.CalculationRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "MALFORMED_JSON", "invalid JSON request body", err.Error())
-		return
-	}
-
-	req.Operation = domain.Operation(opName)
-
-	result, err := h.calc.Calculate(req)
-	if err != nil {
-		h.mapDomainError(w, err)
-		return
-	}
-
-	writeJSON(w, http.StatusOK, result)
+	op := domain.Operation(opName)
+	h.processCalculationRequest(w, r, &op)
 }
 
 // HandleHealth returns the service health status and uptime.
@@ -128,10 +136,12 @@ func (h *CalculatorHandler) mapDomainError(w http.ResponseWriter, err error) {
 	case errors.Is(err, domain.ErrUnsupportedOperation):
 		writeJSONError(w, http.StatusBadRequest, "UNSUPPORTED_OPERATION", err.Error(), "supported operations are add, subtract, multiply, divide, power, sqrt, percentage")
 	case errors.Is(err, domain.ErrMissingOperand):
+		// @spec CALC-BE-017
 		writeJSONError(w, http.StatusBadRequest, "MISSING_OPERAND", err.Error(), "binary operations require both operands A and B")
 	case errors.Is(err, domain.ErrInvalidResult):
+		// @spec CALC-BE-010
 		writeJSONError(w, http.StatusUnprocessableEntity, "OVERFLOW_ERROR", err.Error(), "operation exceeded representable numerical range")
 	default:
-		writeJSONError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "an unexpected error occurred", err.Error())
+		writeJSONError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "an unexpected internal error occurred", "")
 	}
 }

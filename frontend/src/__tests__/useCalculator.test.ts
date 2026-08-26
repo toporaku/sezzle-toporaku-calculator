@@ -92,8 +92,14 @@ describe('useCalculator Hook', () => {
 
     act(() => {
       result.current.handleDigit('7');
+    });
+    act(() => {
       result.current.handleOperation('add');
+    });
+    act(() => {
       result.current.handleDigit('3');
+    });
+    act(() => {
       result.current.handleClear();
     });
 
@@ -164,7 +170,7 @@ describe('useCalculator Hook', () => {
   });
 
   // @spec CALC-FE-010
-  it('handles unary operations (sqrt and percentage)', async () => {
+  it('handles unary square root operation', async () => {
     vi.mocked(api.calculate).mockResolvedValueOnce({
       operation: 'sqrt',
       a: 144,
@@ -177,7 +183,11 @@ describe('useCalculator Hook', () => {
 
     act(() => {
       result.current.handleDigit('1');
+    });
+    act(() => {
       result.current.handleDigit('4');
+    });
+    act(() => {
       result.current.handleDigit('4');
     });
 
@@ -187,6 +197,83 @@ describe('useCalculator Hook', () => {
 
     expect(result.current.state.currentInput).toBe('12');
     expect(result.current.state.displayExpression).toBe('√(144) = 12');
+  });
+
+  // @spec CALC-FE-010
+  it('handles unary percentage (a / 100)', async () => {
+    vi.mocked(api.calculate).mockResolvedValueOnce({
+      operation: 'percentage',
+      a: 50,
+      result: 0.5,
+      formatted: '50% = 0.5',
+      timestamp: '2026-08-25T22:30:00Z',
+    });
+
+    const { result } = renderHook(() => useCalculator());
+
+    act(() => {
+      result.current.handleDigit('5');
+    });
+    act(() => {
+      result.current.handleDigit('0');
+    });
+
+    await act(async () => {
+      await result.current.handleUnary('percentage');
+    });
+
+    expect(api.calculate).toHaveBeenCalledWith({
+      operation: 'percentage',
+      a: 50,
+      b: undefined,
+    });
+    expect(result.current.state.currentInput).toBe('0.5');
+    expect(result.current.state.displayExpression).toBe('50% = 0.5');
+  });
+
+  // @spec CALC-FE-010
+  it('handles binary percentage ((a * b) / 100) when previousInput is present', async () => {
+    vi.mocked(api.calculate).mockResolvedValueOnce({
+      operation: 'percentage',
+      a: 15,
+      b: 200,
+      result: 30,
+      formatted: '15% of 200 = 30',
+      timestamp: '2026-08-25T22:30:00Z',
+    });
+
+    const { result } = renderHook(() => useCalculator());
+
+    act(() => {
+      result.current.handleDigit('2');
+    });
+    act(() => {
+      result.current.handleDigit('0');
+    });
+    act(() => {
+      result.current.handleDigit('0');
+    });
+    act(() => {
+      result.current.handleOperation('add');
+    });
+    act(() => {
+      result.current.handleDigit('1');
+    });
+    act(() => {
+      result.current.handleDigit('5');
+    });
+
+    await act(async () => {
+      await result.current.handleUnary('percentage');
+    });
+
+    expect(api.calculate).toHaveBeenCalledWith({
+      operation: 'percentage',
+      a: 15,
+      b: 200,
+    });
+    expect(result.current.state.currentInput).toBe('30');
+    expect(result.current.state.displayExpression).toBe('15% of 200 = 30');
   });
 
   // @spec CALC-FE-008
@@ -243,5 +330,70 @@ describe('useCalculator Hook', () => {
     });
 
     expect(result.current.state.history).toEqual([]);
+  });
+
+  // @spec CALC-FE-019
+  it('enforces 15-character maximum input buffer limit', () => {
+    const { result } = renderHook(() => useCalculator());
+
+    act(() => {
+      for (let i = 0; i < 20; i++) {
+        result.current.handleDigit('9');
+      }
+    });
+
+    expect(result.current.state.currentInput.length).toBe(15);
+    expect(result.current.state.currentInput).toBe('999999999999999');
+  });
+
+  // @spec CALC-FE-003
+  it('does not negate zero', () => {
+    const { result } = renderHook(() => useCalculator());
+
+    act(() => {
+      result.current.handleToggleSign();
+    });
+
+    expect(result.current.state.currentInput).toBe('0');
+  });
+
+  // @spec CALC-FE-004
+  it('resets to 0 when backspacing a single-digit negative number', () => {
+    const { result } = renderHook(() => useCalculator());
+
+    act(() => {
+      result.current.handleDigit('7');
+      result.current.handleToggleSign(); // '-7'
+      result.current.handleBackspace();
+    });
+
+    expect(result.current.state.currentInput).toBe('0');
+  });
+
+  // @spec CALC-FE-020
+  it('caps history items to 50 entries', async () => {
+    vi.mocked(api.calculate).mockImplementation(async (req) => ({
+      operation: req.operation,
+      a: req.a,
+      b: req.b,
+      result: req.a + (req.b || 0),
+      formatted: `${req.a} + ${req.b || 0} = ${req.a + (req.b || 0)}`,
+      timestamp: '2026-08-25T22:30:00Z',
+    }));
+
+    const { result } = renderHook(() => useCalculator());
+
+    for (let i = 0; i < 55; i++) {
+      act(() => {
+        result.current.handleDigit(String(i % 10));
+        result.current.handleOperation('add');
+        result.current.handleDigit('1');
+      });
+      await act(async () => {
+        await result.current.handleEquals();
+      });
+    }
+
+    expect(result.current.state.history.length).toBe(50);
   });
 });

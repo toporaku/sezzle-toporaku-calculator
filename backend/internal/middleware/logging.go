@@ -3,6 +3,7 @@ package middleware
 import (
 	"log"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -16,7 +17,14 @@ func (rw *responseWriterInterceptor) WriteHeader(code int) {
 	rw.ResponseWriter.WriteHeader(code)
 }
 
+func sanitizeLogField(s string) string {
+	s = strings.ReplaceAll(s, "\r", "")
+	s = strings.ReplaceAll(s, "\n", "")
+	return s
+}
+
 // Logger returns a middleware that logs incoming HTTP requests with latency and status code.
+// @spec CALC-BE-016
 func Logger(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -24,9 +32,12 @@ func Logger(next http.Handler) http.Handler {
 
 		next.ServeHTTP(interceptor, r)
 
+		sanitizedMethod := sanitizeLogField(r.Method)
+		sanitizedPath := sanitizeLogField(r.URL.Path)
+
 		log.Printf("[%s] %s %s - %d (%s)",
-			r.Method,
-			r.URL.Path,
+			sanitizedMethod,
+			sanitizedPath,
 			r.RemoteAddr,
 			interceptor.statusCode,
 			time.Since(start),

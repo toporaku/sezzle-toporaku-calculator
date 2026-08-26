@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { Operation } from '../types/calculator';
 import { Delete } from 'lucide-react';
 
@@ -16,7 +16,17 @@ interface KeypadProps {
   isLoading: boolean;
 }
 
-export const Keypad: React.FC<KeypadProps> = ({
+type ButtonConfig = {
+  type: 'action' | 'digit' | 'operation' | 'unary';
+  label: string | React.ReactNode;
+  ariaLabel: string;
+  title?: string;
+  value?: string | Operation | 'sqrt' | 'percentage';
+  className?: string;
+  disabled?: boolean;
+};
+
+export const Keypad: React.FC<KeypadProps> = memo(({
   onDigit,
   onDecimal,
   onToggleSign,
@@ -40,211 +50,80 @@ export const Keypad: React.FC<KeypadProps> = ({
         ? 'bg-amber-500 text-slate-950 font-bold shadow-lg shadow-amber-500/20 border-amber-400 ring-2 ring-amber-400'
         : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border-amber-500/30'
     }`;
-  const equalBtnClass = `${baseBtnClass} bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold shadow-lg shadow-emerald-500/20 border border-emerald-400`;
+  const equalBtnClass = `${baseBtnClass} bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold shadow-lg shadow-emerald-500/20 border border-emerald-400 row-span-2`;
   const resetBtnClass = `${baseBtnClass} bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 font-bold`;
+
+  const BUTTON_CONFIG: ButtonConfig[] = [
+    // Row 1
+    { type: 'action', label: 'AC', ariaLabel: 'All Clear', title: 'All Clear (Esc)', value: 'ALL_CLEAR', className: resetBtnClass },
+    { type: 'action', label: 'C', ariaLabel: 'Clear Entry', title: 'Clear Entry', value: 'CLEAR', className: fnBtnClass },
+    { type: 'action', label: <Delete className="w-5 h-5" />, ariaLabel: 'Backspace', title: 'Backspace (Backspace)', value: 'BACKSPACE', className: fnBtnClass },
+    { type: 'operation', label: '÷', ariaLabel: 'Divide', value: 'divide', className: opBtnClass('divide'), disabled: isLoading },
+    // Row 2
+    { type: 'unary', label: '√', ariaLabel: 'Square Root', title: 'Square Root', value: 'sqrt', className: fnBtnClass, disabled: isLoading },
+    { type: 'operation', label: 'xʸ', ariaLabel: 'Power', title: 'Exponentiation (^)', value: 'power', className: opBtnClass('power'), disabled: isLoading },
+    { type: 'unary', label: '%', ariaLabel: 'Percentage', title: 'Percentage (%)', value: 'percentage', className: fnBtnClass, disabled: isLoading },
+    { type: 'operation', label: '×', ariaLabel: 'Multiply', value: 'multiply', className: opBtnClass('multiply'), disabled: isLoading },
+    // Row 3
+    { type: 'digit', label: '7', ariaLabel: '7', value: '7', className: numBtnClass },
+    { type: 'digit', label: '8', ariaLabel: '8', value: '8', className: numBtnClass },
+    { type: 'digit', label: '9', ariaLabel: '9', value: '9', className: numBtnClass },
+    { type: 'operation', label: '−', ariaLabel: 'Subtract', value: 'subtract', className: opBtnClass('subtract'), disabled: isLoading },
+    // Row 4
+    { type: 'digit', label: '4', ariaLabel: '4', value: '4', className: numBtnClass },
+    { type: 'digit', label: '5', ariaLabel: '5', value: '5', className: numBtnClass },
+    { type: 'digit', label: '6', ariaLabel: '6', value: '6', className: numBtnClass },
+    { type: 'operation', label: '+', ariaLabel: 'Add', value: 'add', className: opBtnClass('add'), disabled: isLoading },
+    // Row 5
+    { type: 'digit', label: '1', ariaLabel: '1', value: '1', className: numBtnClass },
+    { type: 'digit', label: '2', ariaLabel: '2', value: '2', className: numBtnClass },
+    { type: 'digit', label: '3', ariaLabel: '3', value: '3', className: numBtnClass },
+    { type: 'action', label: '=', ariaLabel: 'Equals', title: 'Calculate (Enter / =)', value: 'EQUALS', className: equalBtnClass, disabled: isLoading },
+    // Row 6
+    { type: 'action', label: '±', ariaLabel: 'Toggle Sign', value: 'TOGGLE_SIGN', className: fnBtnClass },
+    { type: 'digit', label: '0', ariaLabel: '0', value: '0', className: numBtnClass },
+    { type: 'action', label: '.', ariaLabel: 'Decimal', value: 'DECIMAL', className: numBtnClass },
+  ];
+
+  const handleClick = (btn: ButtonConfig) => {
+    switch (btn.type) {
+      case 'digit':
+        onDigit(btn.value as string);
+        break;
+      case 'operation':
+        onOperation(btn.value as Operation);
+        break;
+      case 'unary':
+        onUnary(btn.value as 'sqrt' | 'percentage');
+        break;
+      case 'action':
+        switch (btn.value) {
+          case 'ALL_CLEAR': onAllClear(); break;
+          case 'CLEAR': onClear(); break;
+          case 'BACKSPACE': onBackspace(); break;
+          case 'EQUALS': onEquals(); break;
+          case 'TOGGLE_SIGN': onToggleSign(); break;
+          case 'DECIMAL': onDecimal(); break;
+        }
+        break;
+    }
+  };
 
   return (
     <div className="grid grid-cols-4 gap-2.5">
-      {/* Row 1: Functions & Clear */}
-      <button
-        type="button"
-        onClick={onAllClear}
-        className={resetBtnClass}
-        aria-label="All Clear"
-        title="All Clear (Esc)"
-      >
-        AC
-      </button>
-      <button
-        type="button"
-        onClick={onClear}
-        className={fnBtnClass}
-        aria-label="Clear Entry"
-        title="Clear Entry"
-      >
-        C
-      </button>
-      <button
-        type="button"
-        onClick={onBackspace}
-        className={fnBtnClass}
-        aria-label="Backspace"
-        title="Backspace (Backspace)"
-      >
-        <Delete className="w-5 h-5" />
-      </button>
-      <button
-        type="button"
-        onClick={() => onOperation('divide')}
-        className={opBtnClass('divide')}
-        disabled={isLoading}
-        aria-label="Divide"
-      >
-        ÷
-      </button>
-
-      {/* Row 2: Advanced Math */}
-      <button
-        type="button"
-        onClick={() => onUnary('sqrt')}
-        className={fnBtnClass}
-        disabled={isLoading}
-        aria-label="Square Root"
-        title="Square Root"
-      >
-        √
-      </button>
-      <button
-        type="button"
-        onClick={() => onOperation('power')}
-        className={opBtnClass('power')}
-        disabled={isLoading}
-        aria-label="Power"
-        title="Exponentiation (^)"
-      >
-        xʸ
-      </button>
-      <button
-        type="button"
-        onClick={() => onUnary('percentage')}
-        className={fnBtnClass}
-        disabled={isLoading}
-        aria-label="Percentage"
-        title="Percentage (%)"
-      >
-        %
-      </button>
-      <button
-        type="button"
-        onClick={() => onOperation('multiply')}
-        className={opBtnClass('multiply')}
-        disabled={isLoading}
-        aria-label="Multiply"
-      >
-        ×
-      </button>
-
-      {/* Row 3: Digits 7, 8, 9 & Subtract */}
-      <button
-        type="button"
-        onClick={() => onDigit('7')}
-        className={numBtnClass}
-      >
-        7
-      </button>
-      <button
-        type="button"
-        onClick={() => onDigit('8')}
-        className={numBtnClass}
-      >
-        8
-      </button>
-      <button
-        type="button"
-        onClick={() => onDigit('9')}
-        className={numBtnClass}
-      >
-        9
-      </button>
-      <button
-        type="button"
-        onClick={() => onOperation('subtract')}
-        className={opBtnClass('subtract')}
-        disabled={isLoading}
-        aria-label="Subtract"
-      >
-        −
-      </button>
-
-      {/* Row 4: Digits 4, 5, 6 & Add */}
-      <button
-        type="button"
-        onClick={() => onDigit('4')}
-        className={numBtnClass}
-      >
-        4
-      </button>
-      <button
-        type="button"
-        onClick={() => onDigit('5')}
-        className={numBtnClass}
-      >
-        5
-      </button>
-      <button
-        type="button"
-        onClick={() => onDigit('6')}
-        className={numBtnClass}
-      >
-        6
-      </button>
-      <button
-        type="button"
-        onClick={() => onOperation('add')}
-        className={opBtnClass('add')}
-        disabled={isLoading}
-        aria-label="Add"
-      >
-        +
-      </button>
-
-      {/* Row 5: Digits 1, 2, 3 & Equals spanning vertically */}
-      <button
-        type="button"
-        onClick={() => onDigit('1')}
-        className={numBtnClass}
-      >
-        1
-      </button>
-      <button
-        type="button"
-        onClick={() => onDigit('2')}
-        className={numBtnClass}
-      >
-        2
-      </button>
-      <button
-        type="button"
-        onClick={() => onDigit('3')}
-        className={numBtnClass}
-      >
-        3
-      </button>
-      <button
-        type="button"
-        onClick={onEquals}
-        className={`${equalBtnClass} row-span-2`}
-        disabled={isLoading}
-        aria-label="Equals"
-        title="Calculate (Enter / =)"
-      >
-        =
-      </button>
-
-      {/* Row 6: Sign, 0, Decimal */}
-      <button
-        type="button"
-        onClick={onToggleSign}
-        className={fnBtnClass}
-        aria-label="Toggle Sign"
-      >
-        ±
-      </button>
-      <button
-        type="button"
-        onClick={() => onDigit('0')}
-        className={numBtnClass}
-      >
-        0
-      </button>
-      <button
-        type="button"
-        onClick={onDecimal}
-        className={numBtnClass}
-        aria-label="Decimal"
-      >
-        .
-      </button>
+      {BUTTON_CONFIG.map((btn, i) => (
+        <button
+          key={i}
+          type="button"
+          onClick={() => handleClick(btn)}
+          className={btn.className}
+          disabled={btn.disabled}
+          aria-label={btn.ariaLabel}
+          title={btn.title}
+        >
+          {btn.label}
+        </button>
+      ))}
     </div>
   );
-};
+});

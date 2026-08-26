@@ -26,8 +26,11 @@ const (
 var (
 	ErrDivisionByZero       = errors.New("division by zero is undefined")
 	ErrNegativeSquareRoot   = errors.New("cannot calculate square root of a negative number")
+	// @spec CALC-BE-010
 	ErrInvalidResult        = errors.New("calculation resulted in an invalid number (NaN or Infinity)")
+	// @spec CALC-BE-011
 	ErrUnsupportedOperation = errors.New("unsupported mathematical operation")
+	// @spec CALC-BE-017
 	ErrMissingOperand       = errors.New("required operand is missing")
 )
 
@@ -48,19 +51,27 @@ type CalculationResult struct {
 	Timestamp string    `json:"timestamp"`
 }
 
+const precisionFactor = 1e12
+
 // NormalizePrecision removes IEEE-754 binary floating-point representation artifacts
 // (e.g. 0.1 + 0.2 = 0.30000000000000004 -> 0.3) by rounding within an epsilon of 1e-12.
 func NormalizePrecision(val float64) float64 {
-	if math.IsNaN(val) || math.IsInf(val, 0) {
+	if math.IsNaN(val) || math.IsInf(val, 0) || math.Abs(val) >= 1e15 {
 		return val
 	}
 	// Round to 12 decimal places to eliminate binary floating point noise
-	factor := math.Pow(10, 12)
-	rounded := math.Round(val*factor) / factor
+	rounded := math.Round(val*precisionFactor) / precisionFactor
 	if rounded == 0 { // Handle negative zero (-0.0)
 		return 0
 	}
 	return rounded
+}
+
+func validateResult(res float64) (float64, error) {
+	if math.IsNaN(res) || math.IsInf(res, 0) {
+		return 0, ErrInvalidResult
+	}
+	return res, nil
 }
 
 // FormatNumber returns a clean, compact string representation of a float.
@@ -88,30 +99,21 @@ func NewCalculator() *Calculator {
 // @spec CALC-BE-001
 func (c *Calculator) Add(a, b float64) (float64, error) {
 	res := NormalizePrecision(a + b)
-	if math.IsNaN(res) || math.IsInf(res, 0) {
-		return 0, ErrInvalidResult
-	}
-	return res, nil
+	return validateResult(res)
 }
 
 // Subtract computes a - b.
 // @spec CALC-BE-002
 func (c *Calculator) Subtract(a, b float64) (float64, error) {
 	res := NormalizePrecision(a - b)
-	if math.IsNaN(res) || math.IsInf(res, 0) {
-		return 0, ErrInvalidResult
-	}
-	return res, nil
+	return validateResult(res)
 }
 
 // Multiply computes a * b.
 // @spec CALC-BE-003
 func (c *Calculator) Multiply(a, b float64) (float64, error) {
 	res := NormalizePrecision(a * b)
-	if math.IsNaN(res) || math.IsInf(res, 0) {
-		return 0, ErrInvalidResult
-	}
-	return res, nil
+	return validateResult(res)
 }
 
 // Divide computes a / b. Rejects division by zero.
@@ -121,20 +123,14 @@ func (c *Calculator) Divide(a, b float64) (float64, error) {
 		return 0, ErrDivisionByZero
 	}
 	res := NormalizePrecision(a / b)
-	if math.IsNaN(res) || math.IsInf(res, 0) {
-		return 0, ErrInvalidResult
-	}
-	return res, nil
+	return validateResult(res)
 }
 
 // Power computes a raised to the power of b.
-// @spec CALC-BE-005
+// @spec CALC-BE-005, CALC-BE-019
 func (c *Calculator) Power(a, b float64) (float64, error) {
 	res := NormalizePrecision(math.Pow(a, b))
-	if math.IsNaN(res) || math.IsInf(res, 0) {
-		return 0, ErrInvalidResult
-	}
-	return res, nil
+	return validateResult(res)
 }
 
 // SquareRoot computes the square root of a. Rejects negative numbers.
@@ -144,10 +140,7 @@ func (c *Calculator) SquareRoot(a float64) (float64, error) {
 		return 0, ErrNegativeSquareRoot
 	}
 	res := NormalizePrecision(math.Sqrt(a))
-	if math.IsNaN(res) || math.IsInf(res, 0) {
-		return 0, ErrInvalidResult
-	}
-	return res, nil
+	return validateResult(res)
 }
 
 // Percentage computes percentage. If b is provided: (a * b) / 100.
@@ -156,16 +149,10 @@ func (c *Calculator) SquareRoot(a float64) (float64, error) {
 func (c *Calculator) Percentage(a float64, b *float64) (float64, error) {
 	if b != nil {
 		res := NormalizePrecision((a * (*b)) / 100.0)
-		if math.IsNaN(res) || math.IsInf(res, 0) {
-			return 0, ErrInvalidResult
-		}
-		return res, nil
+		return validateResult(res)
 	}
 	res := NormalizePrecision(a / 100.0)
-	if math.IsNaN(res) || math.IsInf(res, 0) {
-		return 0, ErrInvalidResult
-	}
-	return res, nil
+	return validateResult(res)
 }
 
 // Calculate is the unified dispatch function for all arithmetic operations.
@@ -180,38 +167,30 @@ func (c *Calculator) Calculate(req CalculationRequest) (CalculationResult, error
 	normOp := Operation(strings.ToLower(strings.TrimSpace(string(req.Operation))))
 
 	switch normOp {
-	case OpAdd:
+	case OpAdd, OpSubtract, OpMultiply, OpDivide, OpPower:
 		if req.B == nil {
 			return CalculationResult{}, ErrMissingOperand
 		}
+	}
+
+	switch normOp {
+	case OpAdd:
 		res, err = c.Add(req.A, *req.B)
 		formatted = fmt.Sprintf("%s + %s = %s", FormatNumber(req.A), FormatNumber(*req.B), FormatNumber(res))
 
 	case OpSubtract:
-		if req.B == nil {
-			return CalculationResult{}, ErrMissingOperand
-		}
 		res, err = c.Subtract(req.A, *req.B)
 		formatted = fmt.Sprintf("%s - %s = %s", FormatNumber(req.A), FormatNumber(*req.B), FormatNumber(res))
 
 	case OpMultiply:
-		if req.B == nil {
-			return CalculationResult{}, ErrMissingOperand
-		}
 		res, err = c.Multiply(req.A, *req.B)
 		formatted = fmt.Sprintf("%s × %s = %s", FormatNumber(req.A), FormatNumber(*req.B), FormatNumber(res))
 
 	case OpDivide:
-		if req.B == nil {
-			return CalculationResult{}, ErrMissingOperand
-		}
 		res, err = c.Divide(req.A, *req.B)
 		formatted = fmt.Sprintf("%s ÷ %s = %s", FormatNumber(req.A), FormatNumber(*req.B), FormatNumber(res))
 
 	case OpPower:
-		if req.B == nil {
-			return CalculationResult{}, ErrMissingOperand
-		}
 		res, err = c.Power(req.A, *req.B)
 		formatted = fmt.Sprintf("%s ^ %s = %s", FormatNumber(req.A), FormatNumber(*req.B), FormatNumber(res))
 

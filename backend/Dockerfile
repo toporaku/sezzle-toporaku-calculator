@@ -3,13 +3,16 @@ FROM golang:1.22-alpine AS builder
 
 WORKDIR /app
 
-# Copy go.mod and source code
+# Copy go.mod and download dependencies for layer caching
 COPY go.mod ./
+RUN go mod download
+
+# Copy source code
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 
-# Build statically linked binary with stripped debug symbols
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /app/calculator-server ./cmd/server
+# Build statically linked binary with stripped debug symbols and trimmed paths
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /app/calculator-server ./cmd/server
 
 # Stage 2: Minimal runtime image
 FROM alpine:3.19

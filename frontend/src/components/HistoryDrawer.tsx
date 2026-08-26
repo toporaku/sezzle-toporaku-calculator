@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { HistoryItem } from '../types/calculator';
 import { Clock, Trash2, X } from 'lucide-react';
 
@@ -11,18 +11,32 @@ interface HistoryDrawerProps {
 }
 
 // @spec CALC-FE-014, CALC-FE-015, CALC-FE-016
-export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
+export const HistoryDrawer: React.FC<HistoryDrawerProps> = React.memo(({
   isOpen,
   history,
   onClose,
   onSelect,
   onClear,
 }) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+        e.stopPropagation(); // prevent calculator from handling all clear
+      }
+    };
+    // Use capture phase so we get the event before the main document listener
+    document.addEventListener('keydown', handleKeyDown, true);
+    return () => document.removeEventListener('keydown', handleKeyDown, true);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
     <div
       role="dialog"
+      aria-modal="true"
       aria-label="Calculation History"
       className="absolute inset-0 z-20 bg-slate-900/95 backdrop-blur-md rounded-3xl p-5 flex flex-col justify-between border border-slate-700/60 shadow-2xl animate-in fade-in zoom-in-95 duration-200"
     >
@@ -86,4 +100,4 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
       )}
     </div>
   );
-};
+});

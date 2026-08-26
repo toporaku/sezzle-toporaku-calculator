@@ -7,12 +7,14 @@ const API_BASE_URL = import.meta.env.VITE_API_URL
 export class ApiError extends Error {
   code: string;
   details?: string;
+  status?: number;
 
-  constructor(message: string, code: string = 'UNKNOWN_ERROR', details?: string) {
+  constructor(message: string, code: string = 'UNKNOWN_ERROR', details?: string, status?: number) {
     super(message);
     this.name = 'ApiError';
     this.code = code;
     this.details = details;
+    this.status = status;
   }
 }
 
@@ -28,6 +30,7 @@ export async function calculate(request: CalculationRequest): Promise<Calculatio
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(request),
+      signal: AbortSignal.timeout(10000),
     });
 
     if (!response.ok) {
@@ -35,9 +38,9 @@ export async function calculate(request: CalculationRequest): Promise<Calculatio
       try {
         errorData = await response.json();
       } catch {
-        throw new ApiError(`HTTP Error ${response.status}: ${response.statusText}`, 'HTTP_ERROR');
+        throw new ApiError(`HTTP Error ${response.status}: ${response.statusText}`, 'HTTP_ERROR', undefined, response.status);
       }
-      throw new ApiError(errorData.error || 'Calculation failed', errorData.code, errorData.details);
+      throw new ApiError(errorData.error || 'Calculation failed', errorData.code, errorData.details, response.status);
     }
 
     return await response.json();
@@ -55,7 +58,9 @@ export async function calculate(request: CalculationRequest): Promise<Calculatio
  */
 export async function checkHealth(): Promise<boolean> {
   try {
-    const response = await fetch(`${API_BASE_URL}/health`);
+    const response = await fetch(`${API_BASE_URL}/health`, {
+      signal: AbortSignal.timeout(10000),
+    });
     return response.ok;
   } catch {
     return false;

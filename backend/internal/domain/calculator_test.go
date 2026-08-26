@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// @spec CALC-BE-001, CALC-BE-002, CALC-BE-003, CALC-BE-004, CALC-BE-005
+// @spec CALC-BE-001, CALC-BE-002, CALC-BE-003, CALC-BE-004, CALC-BE-005, CALC-BE-019
 func TestCalculator_BinaryOperations(t *testing.T) {
 	calc := NewCalculator()
 
@@ -42,6 +42,7 @@ func TestCalculator_BinaryOperations(t *testing.T) {
 		// Power
 		{"power square", OpPower, 2, 3, 8, false},
 		{"power zero exponent", OpPower, 5, 0, 1, false},
+		{"power zero base zero exponent", OpPower, 0, 0, 1, false},
 		{"power fractional", OpPower, 9, 0.5, 3, false},
 		{"power negative exponent", OpPower, 2, -1, 0.5, false},
 	}
@@ -122,7 +123,7 @@ func TestCalculator_UnaryAndPercentage(t *testing.T) {
 	})
 }
 
-// @spec CALC-BE-008, CALC-BE-009, CALC-BE-010, CALC-BE-011
+// @spec CALC-BE-008, CALC-BE-009, CALC-BE-010, CALC-BE-011, CALC-BE-017
 func TestCalculator_ValidationAndErrors(t *testing.T) {
 	calc := NewCalculator()
 
@@ -137,6 +138,85 @@ func TestCalculator_ValidationAndErrors(t *testing.T) {
 		_, err := calc.SquareRoot(-4)
 		if err != ErrNegativeSquareRoot {
 			t.Errorf("expected ErrNegativeSquareRoot, got: %v", err)
+		}
+	})
+
+	// @spec CALC-BE-010
+	t.Run("overflow and invalid results return ErrInvalidResult", func(t *testing.T) {
+		// Add overflow
+		if _, err := calc.Add(math.MaxFloat64, math.MaxFloat64); err != ErrInvalidResult {
+			t.Errorf("Add max+max: expected ErrInvalidResult, got: %v", err)
+		}
+
+		// Subtract overflow
+		if _, err := calc.Subtract(-math.MaxFloat64, math.MaxFloat64); err != ErrInvalidResult {
+			t.Errorf("Subtract -max - max: expected ErrInvalidResult, got: %v", err)
+		}
+
+		// Multiply overflow
+		if _, err := calc.Multiply(math.MaxFloat64, 2); err != ErrInvalidResult {
+			t.Errorf("Multiply max*2: expected ErrInvalidResult, got: %v", err)
+		}
+
+		// Power overflow
+		if _, err := calc.Power(math.MaxFloat64, 2); err != ErrInvalidResult {
+			t.Errorf("Power max^2: expected ErrInvalidResult, got: %v", err)
+		}
+
+		// Power invalid (negative base with fractional exponent results in NaN)
+		if _, err := calc.Power(-2, 0.5); err != ErrInvalidResult {
+			t.Errorf("Power -2^0.5: expected ErrInvalidResult, got: %v", err)
+		}
+
+		// Divide overflow (divide large number by extremely small fraction)
+		if _, err := calc.Divide(math.MaxFloat64, 1e-10); err != ErrInvalidResult {
+			t.Errorf("Divide max / 1e-10: expected ErrInvalidResult, got: %v", err)
+		}
+
+		// Percentage overflow
+		pctVal := 200.0
+		if _, err := calc.Percentage(math.MaxFloat64, &pctVal); err != ErrInvalidResult {
+			t.Errorf("Percentage max*200: expected ErrInvalidResult, got: %v", err)
+		}
+	})
+
+	// @spec CALC-BE-005
+	t.Run("power zero base zero exponent returns 1", func(t *testing.T) {
+		res, err := calc.Power(0, 0)
+		if err != nil {
+			t.Fatalf("unexpected error for Power(0, 0): %v", err)
+		}
+		if res != 1 {
+			t.Errorf("expected Power(0, 0) = 1, got: %v", res)
+		}
+	})
+
+	t.Run("extreme and boundary numbers", func(t *testing.T) {
+		// Large numbers close to limit
+		res, err := calc.Add(1e307, 2e307)
+		if err != nil {
+			t.Fatalf("unexpected error for large addition: %v", err)
+		}
+		if res != 3e307 {
+			t.Errorf("expected 3e307, got %v", res)
+		}
+
+		// Small numbers arithmetic
+		res, err = calc.Add(0.000001, 0.000002)
+		if err != nil {
+			t.Fatalf("unexpected error for small addition: %v", err)
+		}
+		if res != 0.000003 {
+			t.Errorf("expected 0.000003, got %v", res)
+		}
+
+		// Multiplication of large numbers within limit
+		res, err = calc.Multiply(1e100, 1e100)
+		if err != nil {
+			t.Fatalf("unexpected error for large multiplication: %v", err)
+		}
+		if res != 1e200 {
+			t.Errorf("expected 1e200, got %v", res)
 		}
 	})
 
@@ -160,6 +240,42 @@ func TestCalculator_ValidationAndErrors(t *testing.T) {
 		})
 		if err != ErrMissingOperand {
 			t.Errorf("expected ErrMissingOperand, got: %v", err)
+		}
+	})
+
+	t.Run("arithmetic overflow returns ErrInvalidResult", func(t *testing.T) {
+		// Addition overflow
+		_, err := calc.Add(math.MaxFloat64, math.MaxFloat64)
+		if err != ErrInvalidResult {
+			t.Errorf("expected ErrInvalidResult on add overflow, got: %v", err)
+		}
+
+		// Multiplication overflow
+		_, err = calc.Multiply(math.MaxFloat64, 2)
+		if err != ErrInvalidResult {
+			t.Errorf("expected ErrInvalidResult on multiply overflow, got: %v", err)
+		}
+
+		// Power overflow
+		_, err = calc.Power(math.MaxFloat64, 2)
+		if err != ErrInvalidResult {
+			t.Errorf("expected ErrInvalidResult on power overflow, got: %v", err)
+		}
+
+		// Fractional power of negative number produces NaN (complex numbers rejected)
+		_, err = calc.Power(-4, 0.5)
+		if err != ErrInvalidResult {
+			t.Errorf("expected ErrInvalidResult on negative power root, got: %v", err)
+		}
+	})
+
+	t.Run("0^0 returns 1 (IEEE 754 standard convention)", func(t *testing.T) {
+		res, err := calc.Power(0, 0)
+		if err != nil {
+			t.Fatalf("expected nil error on 0^0, got: %v", err)
+		}
+		if res != 1 {
+			t.Errorf("expected 1 for 0^0, got: %v", res)
 		}
 	})
 }
@@ -289,5 +405,30 @@ func TestNormalizePrecision(t *testing.T) {
 	}
 	if NormalizePrecision(0.1+0.2) != 0.3 {
 		t.Errorf("expected 0.3, got %v", NormalizePrecision(0.1+0.2))
+	}
+	if NormalizePrecision(1e16) != 1e16 {
+		t.Errorf("expected 1e16 to pass through unchanged, got %v", NormalizePrecision(1e16))
+	}
+	if NormalizePrecision(-1e16) != -1e16 {
+		t.Errorf("expected -1e16 to pass through unchanged, got %v", NormalizePrecision(-1e16))
+	}
+	if NormalizePrecision(math.MaxFloat64) != math.MaxFloat64 {
+		t.Errorf("expected MaxFloat64 to pass through unchanged, got %v", NormalizePrecision(math.MaxFloat64))
+	}
+}
+
+func TestValidateResult(t *testing.T) {
+	if _, err := validateResult(math.NaN()); err != ErrInvalidResult {
+		t.Errorf("expected ErrInvalidResult for NaN, got %v", err)
+	}
+	if _, err := validateResult(math.Inf(1)); err != ErrInvalidResult {
+		t.Errorf("expected ErrInvalidResult for +Inf, got %v", err)
+	}
+	if _, err := validateResult(math.Inf(-1)); err != ErrInvalidResult {
+		t.Errorf("expected ErrInvalidResult for -Inf, got %v", err)
+	}
+	val, err := validateResult(42.5)
+	if err != nil || val != 42.5 {
+		t.Errorf("expected 42.5 and nil error, got %v, %v", val, err)
 	}
 }

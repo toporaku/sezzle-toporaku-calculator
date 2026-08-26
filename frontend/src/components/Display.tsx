@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Copy, Check, Loader2 } from 'lucide-react';
 
 interface DisplayProps {
@@ -7,29 +7,37 @@ interface DisplayProps {
   isLoading: boolean;
 }
 
-export const Display: React.FC<DisplayProps> = ({
+// Adjust font size based on input length
+const getFontSize = (text: string) => {
+  if (text.length > 12) return 'text-2xl sm:text-3xl';
+  if (text.length > 8) return 'text-3xl sm:text-4xl';
+  return 'text-4xl sm:text-5xl';
+};
+
+export const Display: React.FC<DisplayProps> = React.memo(({
   expression,
   currentInput,
   isLoading,
 }) => {
   const [copied, setCopied] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
 
   // @spec CALC-FE-017
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(currentInput);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setCopied(false), 1500);
     } catch {
       // Fallback
     }
-  };
-
-  // Adjust font size based on input length
-  const getFontSize = (text: string) => {
-    if (text.length > 12) return 'text-2xl sm:text-3xl';
-    if (text.length > 8) return 'text-3xl sm:text-4xl';
-    return 'text-4xl sm:text-5xl';
   };
 
   return (
@@ -74,4 +82,4 @@ export const Display: React.FC<DisplayProps> = ({
       </div>
     </div>
   );
-};
+});

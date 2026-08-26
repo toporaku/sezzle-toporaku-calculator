@@ -1,18 +1,19 @@
 # Frontend EARS Specifications
 
 ## User Input & Display
-- @spec CALC-FE-001: When a digit (0-9) is clicked or typed, the system shall append the digit to the active input buffer.
+- @spec CALC-FE-001: When a digit (0-9) is clicked or typed, the system shall replace the buffer if isNewInput is true or the buffer is '0', otherwise append the digit to the active input buffer.
 - @spec CALC-FE-002: When a decimal point is entered, the system shall append '.' only if the current buffer does not already contain a decimal point.
 - @spec CALC-FE-003: When the sign inversion key (+/-) is triggered, the system shall negate the numerical sign of the active input buffer.
 - @spec CALC-FE-004: When the backspace key is triggered, the system shall delete the trailing character from the input buffer, resetting to '0' if empty.
 - @spec CALC-FE-005: When the Clear (C) button is pressed, the system shall reset the current input buffer to '0' without clearing pending operations.
 - @spec CALC-FE-006: When the All Clear (AC) button or Escape key is pressed, the system shall reset all operands, pending operations, display expressions, and error states.
+- @spec CALC-FE-019: The system shall limit the active input buffer to at most 15 characters.
 
 ## Operations & API Dispatch
-- @spec CALC-FE-007: When a binary operator (+, -, *, /, ^) is selected, the system shall store the current buffer as operand A and set the pending operator.
+- @spec CALC-FE-007: While no binary operator is pending, when a binary operator (+, -, *, /, ^) is selected, the system shall store the current buffer as operand A and set the pending operator.
 - @spec CALC-FE-008: When a binary operator is selected while a previous operator is pending with a newly entered operand B, the system shall evaluate the pending operation via the backend API before setting the new operator.
 - @spec CALC-FE-009: When the equals button (=) or Enter key is triggered with valid operands and an active operator, the system shall send a POST /api/v1/calculate request to the backend.
-- @spec CALC-FE-010: When a unary operation (sqrt, percentage) is selected, the system shall immediately send a POST /api/v1/calculate request for operand A.
+- @spec CALC-FE-010: When a unary operation (sqrt, percentage) is selected, the system shall immediately send a POST /api/v1/calculate request for operand A (with percentage using previous input as baseline operand B when a binary operator is pending).
 - @spec CALC-FE-011: When the backend returns a successful calculation response, the system shall update the display with the formatted result, set isNewInput to true, and record the entry in history.
 - @spec CALC-FE-012: When the backend returns an error response (or network failure occurs), the system shall display an inline error alert banner with the error details.
 
@@ -22,4 +23,6 @@
 - @spec CALC-FE-015: When a user clicks a historical calculation entry, the system shall load its result into the active input buffer.
 - @spec CALC-FE-016: When the user clicks "Clear History", the system shall purge all stored history items from state and localStorage.
 - @spec CALC-FE-017: When the copy button is clicked, the system shall copy the current active result to the system clipboard and show visual confirmation.
-- @spec CALC-FE-018: When physical keyboard keys (0-9, +, -, *, /, =, Enter, Escape, Backspace) are pressed, the system shall route them to the corresponding calculator handlers.
+- @spec CALC-FE-018: When physical keyboard keys (0-9, +, -, *, x, /, ^, %, =, Enter, Escape, Backspace) are pressed, the system shall route them to the corresponding calculator handlers.
+- @spec CALC-FE-020: The system shall retain at most 50 history items in state and local storage, discarding oldest entries first.
+- @spec CALC-FE-021: The system shall poll the backend health endpoint every 15 seconds to display connection status, pausing polling when document visibility is hidden.
